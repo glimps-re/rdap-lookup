@@ -1,7 +1,12 @@
 package parsers
 
 import (
+	"errors"
 	"testing"
+
+	"github.com/glimps-re/rdap-lookup/internal/whois"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func TestEUParser_Name(t *testing.T) {
@@ -34,10 +39,18 @@ func TestEUParser_SupportsTLD(t *testing.T) {
 	}
 }
 
-func TestEUParser_Parse_BasicDomain(t *testing.T) {
-	p := NewEUParser()
-
-	response := `Domain: example.eu
+func TestEUParser_Parse(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		response string
+		domain   string
+		want     *whois.ParseResult
+		wantErr  error
+	}{
+		{
+			name: "basic domain",
+			response: `Domain: example.eu
 Script: LATIN
 
 Registrant:
@@ -63,87 +76,170 @@ DNSSEC:
         signedDelegation
 
 Please visit www.eurid.eu for more info.
-`
-
-	result, err := p.Parse(response, "example.eu")
-	if err != nil {
-		t.Fatalf("Parse error = %v", err)
+`,
+			domain: "example.eu",
+			want: &whois.ParseResult{
+				Domain: &whois.ParsedDomain{
+					DomainName:  "example.eu",
+					Nameservers: []string{"ns1.example.eu", "ns2.example.eu"},
+					Registrar: &whois.ParsedEntity{
+						Name:    "Example Registrar",
+						Address: "https://www.example-registrar.eu",
+					},
+					TechContact: &whois.ParsedEntity{
+						Name:         "Technical Contact",
+						Organization: "Example Tech Ltd",
+						Email:        "tech@example.eu",
+						Phone:        "+32.123456789",
+					},
+					DNSSECSigned: ptr(true),
+				},
+				Confidence: whois.ConfidenceHigh,
+				ParserName: "eu",
+			},
+		},
+		{
+			name:     "not found: Status available",
+			response: "Status: AVAILABLE\n",
+			domain:   "notfound.eu",
+			want: &whois.ParseResult{
+				Domain: &whois.ParsedDomain{
+					DomainName: "notfound.eu",
+					Status:     []string{"AVAILABLE"},
+				},
+				Confidence: whois.ConfidenceLow,
+				ParserName: "eu",
+				Errors:     []string{"domain not found or available"},
+				NotFound:   true,
+			},
+			wantErr: whois.ErrDomainNotFound,
+		},
+		{
+			name:     "not found: Not found",
+			response: "Domain not found\n",
+			domain:   "notfound.eu",
+			want: &whois.ParseResult{
+				Domain:     &whois.ParsedDomain{DomainName: "notfound.eu"},
+				Confidence: whois.ConfidenceLow,
+				ParserName: "eu",
+				Errors:     []string{"domain not found or available"},
+				NotFound:   true,
+			},
+			wantErr: whois.ErrDomainNotFound,
+		},
+		{
+			name:     "not found: No entries",
+			response: "No entries found\n",
+			domain:   "notfound.eu",
+			want: &whois.ParseResult{
+				Domain:     &whois.ParsedDomain{DomainName: "notfound.eu"},
+				Confidence: whois.ConfidenceLow,
+				ParserName: "eu",
+				Errors:     []string{"domain not found or available"},
+				NotFound:   true,
+			},
+			wantErr: whois.ErrDomainNotFound,
+		},
+		{
+			name: "not found: real eu registry answer",
+			response: `% The WHOIS service offered by EURid and the access to the records
+% in the EURid WHOIS database are provided for information purposes
+% only. It allows persons to check whether a specific domain name
+% is still available or not and to obtain information related to
+% the registration records of existing domain names.
+%
+% EURid cannot, under any circumstances, be held liable in case the
+% stored information would prove to be wrong, incomplete or not
+% accurate in any sense.
+%
+% By submitting a query, you agree not to use the information made
+% available to:
+%
+% - allow, enable or otherwise support the transmission of unsolicited,
+%   commercial advertising or other solicitations whether via email or
+%   otherwise;
+% - target advertising in any possible way;
+% - cause nuisance in any possible way by sending messages to registrants,
+%   whether by automated, electronic processes capable of enabling
+%   high volumes or by other possible means.
+%
+% Without prejudice to the above, it is explicitly forbidden to extract,
+% copy and/or use or re-utilise in any form and by any means
+% (electronically or not) the whole or a quantitatively or qualitatively
+% substantial part of the contents of the WHOIS database without prior
+% and explicit permission by EURid, nor in any attempt hereof, to apply
+% automated, electronic processes to EURid (or its systems).
+%
+% You agree that any reproduction and/or transmission of data for
+% commercial purposes will always be considered as the extraction of a
+% substantial part of the content of the WHOIS database.
+%
+% By submitting the query, you agree to abide by this policy and accept
+% that EURid can take measures to limit the use of its WHOIS services
+% to protect the privacy of its registrants or the integrity
+% of the database.
+%
+% The EURid WHOIS service on port 43 (textual WHOIS) never discloses
+% any information concerning the registrant.
+% Registrant and on-site contact information can be obtained through use of the
+% web-based WHOIS service available from the EURid website www.eurid.eu
+%
+% WHOIS notfound.eu
+Domain: notfound.eu
+Script: LATIN
+Status: AVAILABLE
+`,
+			domain: "notfound.eu",
+			want: &whois.ParseResult{
+				Domain: &whois.ParsedDomain{
+					DomainName: "notfound.eu",
+					Status:     []string{"AVAILABLE"},
+				},
+				Confidence: whois.ConfidenceLow,
+				ParserName: "eu",
+				Errors:     []string{"domain not found or available"},
+				NotFound:   true,
+			},
+			wantErr: whois.ErrDomainNotFound,
+		},
+		{
+			name:     "not found: phrase inside a line is not trusted",
+			response: "Access denied: client IP not found in allowlist\n",
+			domain:   "notfound.eu",
+			want: &whois.ParseResult{
+				Domain:     &whois.ParsedDomain{DomainName: "notfound.eu"},
+				Confidence: whois.ConfidenceHigh,
+				ParserName: "eu",
+			},
+			wantErr: whois.ErrNoRegistrationData,
+		},
+		{
+			name:   "empty response",
+			domain: "example.eu",
+			want: &whois.ParseResult{
+				Domain:     &whois.ParsedDomain{DomainName: "example.eu"},
+				Confidence: whois.ConfidenceHigh,
+				ParserName: "eu",
+			},
+			wantErr: whois.ErrNoRegistrationData,
+		},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := NewEUParser()
 
-	pd := result.Domain
-
-	if pd.DomainName != "example.eu" {
-		t.Errorf("DomainName = %q, want example.eu", pd.DomainName)
-	}
-
-	if len(pd.Nameservers) != 2 {
-		t.Errorf("len(Nameservers) = %d, want 2", len(pd.Nameservers))
-	} else if pd.Nameservers[0] != "ns1.example.eu" {
-		t.Errorf("Nameservers[0] = %q, want ns1.example.eu", pd.Nameservers[0])
-	}
-
-	if pd.TechContact == nil {
-		t.Fatal("TechContact should not be nil")
-	}
-	if pd.TechContact.Name != "Technical Contact" {
-		t.Errorf("TechContact.Name = %q, want Technical Contact", pd.TechContact.Name)
-	}
-
-	if pd.Registrar == nil {
-		t.Fatal("Registrar should not be nil")
-	}
-	if pd.Registrar.Name != "Example Registrar" {
-		t.Errorf("Registrar.Name = %q, want Example Registrar", pd.Registrar.Name)
-	}
-
-	if pd.DNSSECSigned == nil || !*pd.DNSSECSigned {
-		t.Error("DNSSECSigned should be true")
-	}
-
-	if result.Confidence != "high" {
-		t.Errorf("Confidence = %q, want high", result.Confidence)
-	}
-}
-
-func TestEUParser_Parse_NotFound(t *testing.T) {
-	p := NewEUParser()
-
-	tests := []struct {
-		name     string
-		response string
-	}{
-		{"Status available", "Status: AVAILABLE\n"},
-		{"Not found", "Domain not found\n"},
-		{"No entries", "No entries found\n"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := p.Parse(tt.response, "notfound.eu")
+			got, err := p.Parse(tc.response, tc.domain)
 			if err != nil {
-				t.Fatalf("Parse error = %v", err)
+				t.Fatalf("Parse() error = %v", err)
 			}
-
-			if result.Confidence != "low" {
-				t.Errorf("Confidence = %q, want low", result.Confidence)
+			if diff := cmp.Diff(tc.want, got, cmpopts.IgnoreFields(whois.ParsedDomain{}, "RawResponse")); diff != "" {
+				t.Errorf("Parse() mismatch (-want +got):\n%s", diff)
 			}
-			if !result.NotFound {
-				t.Error("NotFound = false, want true")
+			if err := got.Err(); !errors.Is(err, tc.wantErr) {
+				t.Errorf("Err() = %v, want %v", err, tc.wantErr)
 			}
 		})
-	}
-}
-
-func TestEUParser_Parse_EmptyResponse(t *testing.T) {
-	p := NewEUParser()
-
-	result, err := p.Parse("", "example.eu")
-	if err != nil {
-		t.Fatalf("Parse error = %v", err)
-	}
-
-	if result.Domain.DomainName != "example.eu" {
-		t.Errorf("DomainName = %q, want example.eu", result.Domain.DomainName)
 	}
 }
 

@@ -46,6 +46,15 @@ func (p *ESParser) SupportsTLD(tld string) bool {
 	return tld == "es" || strings.HasSuffix(tld, ".es")
 }
 
+var esNotFoundPhrases = []string{
+	"no existe",
+	"does not exist",
+	"el dominio no existe",
+	"domain does not exist",
+	"not found",
+	"no match",
+}
+
 // Parse parses a Red.es WHOIS response.
 func (p *ESParser) Parse(response string, domain string) (*whois.ParseResult, error) {
 	result := &whois.ParseResult{
@@ -57,18 +66,7 @@ func (p *ESParser) Parse(response string, domain string) (*whois.ParseResult, er
 	pd := result.Domain
 	pd.RawResponse = response
 
-	// Check for "domain not found" or similar
-	responseLower := strings.ToLower(response)
-	if strings.Contains(responseLower, "no existe") ||
-		strings.Contains(responseLower, "does not exist") ||
-		strings.Contains(responseLower, "not found") ||
-		strings.Contains(responseLower, "no match") {
-		result.Confidence = whois.ConfidenceLow
-		result.Errors = append(result.Errors, "domain not found")
-		result.NotFound = true
-		pd.DomainName = strings.ToLower(domain)
-		return result, nil
-	}
+	notFound := whois.HasNotFoundLine(response, esNotFoundPhrases)
 
 	// Parse the response line by line
 	lines := strings.Split(response, "\n")
@@ -143,6 +141,8 @@ func (p *ESParser) Parse(response string, domain string) (*whois.ParseResult, er
 	if pd.DomainName == "" {
 		pd.DomainName = strings.ToLower(domain)
 	}
+
+	result.MarkNotFound(notFound, "domain not found")
 
 	return result, nil
 }

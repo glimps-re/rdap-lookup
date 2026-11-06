@@ -41,6 +41,13 @@ func (p *CNParser) SupportsTLD(tld string) bool {
 	return tld == "cn" || strings.HasSuffix(tld, ".cn")
 }
 
+var cnNotFoundPhrases = []string{
+	"no matching record",
+	"domain not found",
+	"no entries found",
+	"not found",
+}
+
 // Parse parses a CNNIC WHOIS response.
 func (p *CNParser) Parse(response string, domain string) (*whois.ParseResult, error) {
 	result := &whois.ParseResult{
@@ -52,17 +59,7 @@ func (p *CNParser) Parse(response string, domain string) (*whois.ParseResult, er
 	pd := result.Domain
 	pd.RawResponse = response
 
-	// Check for "No matching record" or similar
-	responseLower := strings.ToLower(response)
-	if strings.Contains(responseLower, "no matching record") ||
-		strings.Contains(responseLower, "no entries found") ||
-		strings.Contains(responseLower, "not found") {
-		result.Confidence = whois.ConfidenceLow
-		result.Errors = append(result.Errors, "domain not found")
-		result.NotFound = true
-		pd.DomainName = strings.ToLower(domain)
-		return result, nil
-	}
+	notFound := whois.HasNotFoundLine(response, cnNotFoundPhrases)
 
 	// Parse the response line by line
 	lines := strings.SplitSeq(response, "\n")
@@ -95,6 +92,8 @@ func (p *CNParser) Parse(response string, domain string) (*whois.ParseResult, er
 	if pd.DomainName == "" {
 		pd.DomainName = strings.ToLower(domain)
 	}
+
+	result.MarkNotFound(notFound, "domain not found")
 
 	return result, nil
 }
