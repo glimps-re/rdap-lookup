@@ -87,7 +87,7 @@ Last Modified: 2024-01-15T10:30:00Z
 						Handle: "XYZ789",
 						Name:   "Technical Support",
 					},
-					DNSSECSigned: ptr(false),
+					DNSSECSigned: new(false),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
@@ -218,7 +218,7 @@ accordance with the auDA WHOIS Policy (available at https://www.auda.org.au/whoi
 			want: &whois.ParseResult{
 				Domain: &whois.ParsedDomain{
 					DomainName:   "example.com.au",
-					DNSSECSigned: ptr(true),
+					DNSSECSigned: new(true),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
@@ -232,7 +232,7 @@ accordance with the auDA WHOIS Policy (available at https://www.auda.org.au/whoi
 			want: &whois.ParseResult{
 				Domain: &whois.ParsedDomain{
 					DomainName:   "example.com.au",
-					DNSSECSigned: ptr(false),
+					DNSSECSigned: new(false),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
@@ -246,7 +246,7 @@ accordance with the auDA WHOIS Policy (available at https://www.auda.org.au/whoi
 			want: &whois.ParseResult{
 				Domain: &whois.ParsedDomain{
 					DomainName:   "example.com.au",
-					DNSSECSigned: ptr(false),
+					DNSSECSigned: new(false),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
@@ -260,7 +260,7 @@ accordance with the auDA WHOIS Policy (available at https://www.auda.org.au/whoi
 			want: &whois.ParseResult{
 				Domain: &whois.ParsedDomain{
 					DomainName:   "example.com.au",
-					DNSSECSigned: ptr(false),
+					DNSSECSigned: new(false),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
@@ -354,7 +354,7 @@ DNSSEC: unsigned
 						Handle: "TECH456",
 						Name:   "Technical Support",
 					},
-					DNSSECSigned: ptr(false),
+					DNSSECSigned: new(false),
 				},
 				Confidence: whois.ConfidenceHigh,
 				ParserName: "au",
