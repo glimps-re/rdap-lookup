@@ -2,9 +2,27 @@ package whois
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
+
+// notFoundPhrases must start a line: legal text in a registered domain's answer may contain them.
+var notFoundPhrases = []string{
+	"not found",
+	"domain not found",
+	"object not found",
+	"no match",
+	"no entries found",
+	"no data found",
+	"no object found",
+	"status: free",
+	"status: available",
+	"domain status: no object found",
+	"the queried object does not exist",
+}
+
+var errorCodePrefix = regexp.MustCompile(`^error:\d+:\s*`)
 
 // GenericParser is a best-effort WHOIS parser for unknown TLDs.
 // It extracts common fields using heuristics and pattern matching.
@@ -198,7 +216,24 @@ func (p *GenericParser) Parse(response string, domain string) (*ParseResult, err
 	// Store raw response
 	pd.RawResponse = response
 
+	result.MarkNotFound(HasNotFoundLine(response, notFoundPhrases), "domain not found")
+
 	return result, nil
+}
+
+// HasNotFoundLine reports a line starting with one of the lowercase phrases, once comment markers,
+// a RIPE-style "error:101:" code and repeated spaces are dropped.
+func HasNotFoundLine(response string, phrases []string) bool {
+	for line := range strings.SplitSeq(strings.ToLower(response), "\n") {
+		line = strings.TrimLeft(strings.Join(strings.Fields(line), " "), "%#> ")
+		line = errorCodePrefix.ReplaceAllString(line, "")
+		if slices.ContainsFunc(phrases, func(phrase string) bool {
+			return strings.HasPrefix(line, phrase)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseDate attempts to parse a date string in various formats.

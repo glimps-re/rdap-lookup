@@ -127,6 +127,9 @@ results, err := client.BatchLookup(ctx, []rdaplookup.Query{
 })
 ```
 
+- `IsNotFoundError(err)` is true only for a `404 NOT_FOUND`, the registry saying the domain is unregistered; a `404 NO_SOURCE` carries `ErrCodeNoSource` and is not a not-found.
+- `DomainResponse` carries the `data_source`, `whois_server` and `confidence` fields described under WHOIS Fallback.
+
 ## WHOIS Fallback
 
 When enabled, the service automatically falls back to WHOIS protocol for TLDs that do not have RDAP servers in the IANA bootstrap registry.
@@ -165,6 +168,14 @@ WHOIS responses include additional fields to indicate the data source:
 - `data_source`: Either `"rdap"` or `"whois"`
 - `whois_server`: The WHOIS server that provided the data (only for WHOIS responses)
 - `confidence`: `"high"` for TLD-specific parsers, `"low"` for generic parser
+
+### Lookup Outcomes
+
+- `404 NOT_FOUND`: the registry answered the domain is not registered (RDAP 404 or a WHOIS "not found" answer); cached for `RDAP_CACHE_NEGATIVE_TTL`.
+- `404 NO_SOURCE`: no RDAP server in the IANA bootstrap and no WHOIS server for the TLD (or WHOIS fallback disabled), so nothing is known; not cached.
+- `502 UPSTREAM_ERROR`: a registry error or timeout, or a WHOIS answer holding no registration data; not cached.
+
+In a `/batch` response, a failed item's `error` is one of `not found`, `rate limited`, `no registry source found`, `invalid input`, `timeout` or `query failed`.
 
 ### Enabling WHOIS Fallback
 

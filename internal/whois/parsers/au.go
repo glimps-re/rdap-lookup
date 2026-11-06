@@ -42,6 +42,14 @@ func (p *AUParser) SupportsTLD(tld string) bool {
 	return tld == "au" || strings.HasSuffix(tld, ".au")
 }
 
+var auNotFoundPhrases = []string{
+	"no data found",
+	"domain not found",
+	"not found",
+	"no entries found",
+	"no match",
+}
+
 // Parse parses an auDA WHOIS response.
 func (p *AUParser) Parse(response string, domain string) (*whois.ParseResult, error) {
 	result := &whois.ParseResult{
@@ -53,18 +61,7 @@ func (p *AUParser) Parse(response string, domain string) (*whois.ParseResult, er
 	pd := result.Domain
 	pd.RawResponse = response
 
-	// Check for "No Data Found" or similar
-	responseLower := strings.ToLower(response)
-	if strings.Contains(responseLower, "no data found") ||
-		strings.Contains(responseLower, "not found") ||
-		strings.Contains(responseLower, "no entries found") ||
-		strings.Contains(responseLower, "no match") {
-		result.Confidence = whois.ConfidenceLow
-		result.Errors = append(result.Errors, "domain not found")
-		result.NotFound = true
-		pd.DomainName = strings.ToLower(domain)
-		return result, nil
-	}
+	notFound := whois.HasNotFoundLine(response, auNotFoundPhrases)
 
 	// Parse the response line by line
 	lines := strings.SplitSeq(response, "\n")
@@ -97,6 +94,8 @@ func (p *AUParser) Parse(response string, domain string) (*whois.ParseResult, er
 	if pd.DomainName == "" {
 		pd.DomainName = strings.ToLower(domain)
 	}
+
+	result.MarkNotFound(notFound, "domain not found")
 
 	return result, nil
 }
