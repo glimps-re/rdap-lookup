@@ -132,6 +132,7 @@ results, err := client.BatchLookup(ctx, []rdaplookup.Query{
 
 - `IsNotFoundError(err)` is true only for a `404 NOT_FOUND`, the registry saying the domain is unregistered; a `404 NO_SOURCE` carries `ErrCodeNoSource` and is not a not-found.
 - `DomainResponse` carries the `data_source`, `whois_server` and `confidence` fields described under WHOIS Fallback.
+- `StandaloneClient` (lookups in-process, without a server) returns from `Close` the error of closing its cache.
 
 ## WHOIS Fallback
 
